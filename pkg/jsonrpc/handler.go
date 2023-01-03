@@ -91,7 +91,6 @@ func Controller(api interface{}) gin.HandlerFunc {
 			jsonrpcError(c, -32602, "Invalid params", "Invalid number of params", &id)
 			return
 		}
-
 		args := make([]reflect.Value, len(params))
 		for i, arg := range params {
 			switch call.Type().In(i).Kind() {

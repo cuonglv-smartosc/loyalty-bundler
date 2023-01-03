@@ -38,6 +38,7 @@ func simulationResult() abi.Error {
 }
 
 func newSimulationResultRevert(err error) (*SimulationResultRevert, error) {
+	fmt.Println(err)
 	rpcErr, ok := err.(rpc.DataError)
 	if !ok {
 		return nil, errors.New("simulationResult: cannot assert type: error is not of type rpc.DataError")

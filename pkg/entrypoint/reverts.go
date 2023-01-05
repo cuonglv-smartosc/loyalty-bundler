@@ -48,6 +48,10 @@ func newSimulationResultRevert(err error) (*SimulationResultRevert, error) {
 		return nil, errors.New("simulationResult: cannot assert type: data is not of type string")
 	}
 
+	if data == "0x" {
+		return nil, errors.New("simulationResult: cannot deploy, wrong init code")
+	}
+
 	sim := simulationResult()
 	revert, err := sim.Unpack(common.Hex2Bytes(data[256:]))
 	if err != nil {

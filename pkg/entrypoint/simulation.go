@@ -81,6 +81,10 @@ func SimulateValidation(rpc *rpc.Client, entryPoint common.Address, op *userop.U
 		From: common.HexToAddress("0x0000000000000000000000000000000000000000"),
 	}, &res, "simulateValidation", UserOperation(*op), false)
 
+	if len(res) != 0 {
+		return nil, nil
+	}
+
 	sim, simErr := newSimulationResultRevert(err)
 	if simErr != nil {
 		fo, foErr := newFailedOpRevert(err)

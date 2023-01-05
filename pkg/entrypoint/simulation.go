@@ -77,10 +77,9 @@ func SimulateValidation(rpc *rpc.Client, entryPoint common.Address, op *userop.U
 
 	var res []interface{}
 	rawCaller := &EntrypointRaw{Contract: ep}
-	err = rawCaller.Call(nil, &res, "simulateValidation", UserOperation(*op))
-	if err == nil {
-		return nil, errors.New("unexpected result from simulateValidation")
-	}
+	err = rawCaller.Call(&bind.CallOpts{
+		From: common.HexToAddress("0x0000000000000000000000000000000000000000"),
+	}, &res, "simulateValidation", UserOperation(*op), false)
 
 	sim, simErr := newSimulationResultRevert(err)
 	if simErr != nil {
@@ -134,7 +133,7 @@ func TraceSimulateValidation(rpc *rpc.Client, entryPoint common.Address, op *use
 	}
 	auth.GasLimit = math.MaxUint64
 	auth.NoSend = true
-	tx, err := ep.SimulateValidation(auth, UserOperation(*op))
+	tx, err := ep.SimulateValidation(auth, UserOperation(*op), false)
 	if err != nil {
 		return err
 	}

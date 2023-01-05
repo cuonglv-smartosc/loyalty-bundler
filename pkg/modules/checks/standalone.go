@@ -57,9 +57,9 @@ func (s *Standalone) SimulateOp() modules.UserOpHandlerFunc {
 			_, err := entrypoint.SimulateValidation(s.rpc, ctx.EntryPoint, ctx.UserOp)
 			return err
 		})
-		g.Go(func() error {
-			return entrypoint.TraceSimulateValidation(s.rpc, ctx.EntryPoint, ctx.UserOp, ctx.ChainID)
-		})
+		// g.Go(func() error {
+		// 	return entrypoint.TraceSimulateValidation(s.rpc, ctx.EntryPoint, ctx.UserOp, ctx.ChainID)
+		// })
 
 		return g.Wait()
 	}
@@ -82,12 +82,12 @@ func (s *Standalone) PaymasterDeposit() modules.BatchHandlerFunc {
 			}
 
 			if _, ok := deps[pm]; !ok {
-				dep, err := ep.GetDepositInfo(nil, pm)
+				dep, err := ep.GetBalanceOf(nil, pm)
 				if err != nil {
 					return err
 				}
 
-				deps[pm] = dep.Deposit
+				deps[pm] = dep
 			}
 
 			deps[pm] = big.NewInt(0).Sub(deps[pm], op.GetMaxPrefund())

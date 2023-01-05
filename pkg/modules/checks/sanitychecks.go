@@ -74,14 +74,14 @@ func checkPaymasterAndData(eth *ethclient.Client, ep *entrypoint.Entrypoint, op 
 		return errors.New("paymaster: code not deployed")
 	}
 
-	dep, err := ep.GetDepositInfo(nil, address)
+	dep, err := ep.GetBalanceOf(nil, address)
 	if err != nil {
 		return err
 	}
-	if !dep.Staked {
-		return errors.New("paymaster: not staked on the entrypoint")
-	}
-	if dep.Deposit.Cmp(op.GetMaxPrefund()) < 0 {
+	// if !dep.Staked {
+	// 	return errors.New("paymaster: not staked on the entrypoint")
+	// }
+	if dep.Cmp(op.GetMaxPrefund()) < 0 {
 		return errors.New("paymaster: not enough deposit to cover max prefund")
 	}
 

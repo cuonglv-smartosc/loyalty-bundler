@@ -38,7 +38,6 @@ func simulationResult() abi.Error {
 }
 
 func newSimulationResultRevert(err error) (*SimulationResultRevert, error) {
-	fmt.Println(err)
 	rpcErr, ok := err.(rpc.DataError)
 	if !ok {
 		return nil, errors.New("simulationResult: cannot assert type: error is not of type rpc.DataError")
@@ -50,9 +49,10 @@ func newSimulationResultRevert(err error) (*SimulationResultRevert, error) {
 	}
 
 	sim := simulationResult()
-	revert, err := sim.Unpack(common.Hex2Bytes(data[2:]))
+	revert, err := sim.Unpack(common.Hex2Bytes(data[256:]))
 	if err != nil {
-		return nil, fmt.Errorf("simulationResult: %s", err)
+		errMsg := string(common.Hex2Bytes(data[256:]))
+		return nil, fmt.Errorf("simulationResult: %s", errMsg)
 	}
 
 	args, ok := revert.([]any)

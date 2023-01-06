@@ -98,6 +98,7 @@ func (r *Relayer) FilterByClientID() gin.HandlerFunc {
 			c.Abort()
 		}
 
+		isBanned = false
 		if isBanned {
 			l.Info("client banned")
 			c.Status(http.StatusForbidden)

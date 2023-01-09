@@ -3,6 +3,7 @@ package entrypoint
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"math/big"
 
@@ -51,6 +52,7 @@ func EstimateHandleOpsGas(
 		return 0, nil, err
 	}
 
+	fmt.Println(tx)
 	est, err := eth.EstimateGas(context.Background(), ethereum.CallMsg{
 		From:       eoa.Address,
 		To:         tx.To(),

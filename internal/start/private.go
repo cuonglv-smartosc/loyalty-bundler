@@ -78,7 +78,7 @@ func PrivateMode() {
 	}
 
 	check := checks.New(rpc, conf.MaxVerificationGas)
-	relayer := relay.New(db, eoa, eth, chain, beneficiary, logr)
+	relayer := relay.New(db, eoa, eth, chain, beneficiary, conf.EIP1559Supported, logr)
 	paymaster := paymaster.New(db)
 
 	// Init Client

@@ -20,6 +20,7 @@ type Values struct {
 	SupportedEntryPoints []common.Address
 	MaxVerificationGas   *big.Int
 	Beneficiary          string
+	EIP1559Supported     bool
 
 	// Undocumented variables.
 	GinMode string
@@ -44,6 +45,7 @@ func GetValues() *Values {
 	viper.SetDefault("erc4337_bundler_supported_entry_points", "0x1D9a2CB3638C2FC8bF9C01D088B79E75CD188b17")
 	viper.SetDefault("erc4337_bundler_max_verification_gas", 5000000)
 	viper.SetDefault("erc4337_bundler_gin_mode", gin.ReleaseMode)
+	viper.SetDefault("erc4337_bundler_eip1559_supported", true)
 
 	// Read in from .env file if available
 	viper.SetConfigName(".env")
@@ -67,6 +69,7 @@ func GetValues() *Values {
 	viper.BindEnv("erc4337_bundler_beneficiary")
 	viper.BindEnv("erc4337_bundler_max_verification_gas")
 	viper.BindEnv("erc4337_bundler_gin_mode")
+	viper.BindEnv("erc4337_bundler_eip1559_supported")
 
 	// Validate required variables
 	if !viper.IsSet("erc4337_bundler_eth_client_url") || viper.GetString("erc4337_bundler_eth_client_url") == "" {
@@ -95,5 +98,6 @@ func GetValues() *Values {
 		Beneficiary:          viper.GetString("erc4337_bundler_beneficiary"),
 		MaxVerificationGas:   big.NewInt(int64(viper.GetInt("erc4337_bundler_max_verification_gas"))),
 		GinMode:              viper.GetString("erc4337_bundler_gin_mode"),
+		EIP1559Supported:     viper.GetBool("erc4337_bundler_eip1559_supported"),
 	}
 }

@@ -3,6 +3,7 @@ package entrypoint
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"math/big"
 
@@ -85,6 +86,7 @@ func HandleOps(
 	gas uint64,
 	tip *big.Int,
 	maxFee *big.Int,
+	eip1559Supported bool,
 ) (txn *types.Transaction, revert *FailedOpRevert, err error) {
 	ep, err := NewEntrypoint(entryPoint, eth)
 	if err != nil {
@@ -96,8 +98,13 @@ func HandleOps(
 		return nil, nil, err
 	}
 	auth.GasLimit = gas
-	auth.GasTipCap = tip
-	auth.GasFeeCap = maxFee
+
+	fmt.Println("HandleOps", eip1559Supported)
+
+	if eip1559Supported {
+		auth.GasTipCap = tip
+		auth.GasFeeCap = maxFee
+	}
 
 	txn, err = ep.HandleOps(auth, toAbiType(batch), beneficiary)
 	if err != nil {

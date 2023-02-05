@@ -35,12 +35,13 @@ import (
 // This will only work in the case of a private mempool and will not work in the P2P case where ops are
 // propagated through the network and it is impossible to trust a sender's identifier.
 type Relayer struct {
-	db          *badger.DB
-	eoa         *signer.EOA
-	eth         *ethclient.Client
-	chainID     *big.Int
-	beneficiary common.Address
-	logger      logr.Logger
+	db               *badger.DB
+	eoa              *signer.EOA
+	eth              *ethclient.Client
+	chainID          *big.Int
+	beneficiary      common.Address
+	eip1559Supported bool
+	logger           logr.Logger
 }
 
 // New initializes a new EOA relayer for sending batches to the EntryPoint with IP throttling protection.
@@ -50,15 +51,17 @@ func New(
 	eth *ethclient.Client,
 	chainID *big.Int,
 	beneficiary common.Address,
+	eip1559Supported bool,
 	l logr.Logger,
 ) *Relayer {
 	return &Relayer{
-		db:          db,
-		eoa:         eoa,
-		eth:         eth,
-		chainID:     chainID,
-		beneficiary: beneficiary,
-		logger:      l.WithName("relayer"),
+		db:               db,
+		eoa:              eoa,
+		eth:              eth,
+		chainID:          chainID,
+		beneficiary:      beneficiary,
+		eip1559Supported: eip1559Supported,
+		logger:           l.WithName("relayer"),
 	}
 }
 
@@ -209,6 +212,7 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					gas,
 					ctx.Batch[0].MaxPriorityFeePerGas,
 					ctx.Batch[0].MaxFeePerGas,
+					r.eip1559Supported,
 				)
 
 				if err != nil {

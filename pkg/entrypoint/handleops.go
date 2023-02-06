@@ -3,7 +3,6 @@ package entrypoint
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"math/big"
 
@@ -98,8 +97,6 @@ func HandleOps(
 		return nil, nil, err
 	}
 	auth.GasLimit = gas
-
-	fmt.Println("HandleOps", eip1559Supported)
 
 	if eip1559Supported {
 		auth.GasTipCap = tip

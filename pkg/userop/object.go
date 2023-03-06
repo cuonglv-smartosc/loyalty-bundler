@@ -77,7 +77,6 @@ func (op *UserOperation) Pack() []byte {
 	packed, _ := args.Pack(&struct {
 		Sender               common.Address
 		Nonce                *big.Int
-		InitCode             []byte
 		CallData             []byte
 		CallGasLimit         *big.Int
 		VerificationGasLimit *big.Int
@@ -85,11 +84,9 @@ func (op *UserOperation) Pack() []byte {
 		MaxFeePerGas         *big.Int
 		MaxPriorityFeePerGas *big.Int
 		PaymasterAndData     []byte
-		Signature            []byte
 	}{
 		op.Sender,
 		op.Nonce,
-		op.InitCode,
 		op.CallData,
 		op.CallGasLimit,
 		op.VerificationGasLimit,
@@ -97,7 +94,6 @@ func (op *UserOperation) Pack() []byte {
 		op.MaxFeePerGas,
 		op.MaxPriorityFeePerGas,
 		op.PaymasterAndData,
-		op.Signature,
 	})
 
 	return packed

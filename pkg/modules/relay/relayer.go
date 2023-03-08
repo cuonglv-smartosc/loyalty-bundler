@@ -3,6 +3,7 @@
 package relay
 
 import (
+	"fmt"
 	"math/big"
 	"net/http"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"github.com/stackup-wallet/stackup-bundler/internal/ginutils"
-	"github.com/stackup-wallet/stackup-bundler/pkg/entrypoint"
+	"github.com/stackup-wallet/stackup-bundler/pkg/entrypoint/transaction"
 	"github.com/stackup-wallet/stackup-bundler/pkg/modules"
 	"github.com/stackup-wallet/stackup-bundler/pkg/signer"
 	"github.com/stackup-wallet/stackup-bundler/pkg/userop"
@@ -40,8 +41,10 @@ type Relayer struct {
 	eth              *ethclient.Client
 	chainID          *big.Int
 	beneficiary      common.Address
-	eip1559Supported bool
 	logger           logr.Logger
+	bannedThreshold  int
+	bannedTimeWindow time.Duration
+	eip1559Supported bool
 }
 
 // New initializes a new EOA relayer for sending batches to the EntryPoint with IP throttling protection.
@@ -51,8 +54,8 @@ func New(
 	eth *ethclient.Client,
 	chainID *big.Int,
 	beneficiary common.Address,
-	eip1559Supported bool,
 	l logr.Logger,
+	eip1559Supported bool,
 ) *Relayer {
 	return &Relayer{
 		db:               db,
@@ -60,9 +63,24 @@ func New(
 		eth:              eth,
 		chainID:          chainID,
 		beneficiary:      beneficiary,
-		eip1559Supported: eip1559Supported,
 		logger:           l.WithName("relayer"),
+		bannedThreshold:  DefaultBanThreshold,
+		bannedTimeWindow: DefaultBanTimeWindow,
+		eip1559Supported: eip1559Supported,
 	}
+}
+
+// SetBannedThreshold sets the limit for how many ops can be seen from a client without being included in a
+// batch before it is banned. Default value is 3. A value of 0 will effectively disable client banning, which
+// is useful for debugging.
+func (r *Relayer) SetBannedThreshold(limit int) {
+	r.bannedThreshold = limit
+}
+
+// SetBannedTimeWindow sets the limit for how long a banned client will be rejected for. The default value is
+// 24 hours.
+func (r *Relayer) SetBannedTimeWindow(limit time.Duration) {
+	r.bannedTimeWindow = limit
 }
 
 // FilterByClientID is a custom Gin middleware used to prevent requests from banned clients from adding their
@@ -76,6 +94,7 @@ func (r *Relayer) FilterByClientID() gin.HandlerFunc {
 		l := r.logger.WithName("filter_by_client")
 
 		isBanned := false
+		var os, oi int
 		cid := ginutils.GetClientIPFromXFF(c)
 		err := r.db.View(func(txn *badger.Txn) error {
 			opsSeen, opsIncluded, err := getOpsCountByClientID(txn, cid)
@@ -88,11 +107,13 @@ func (r *Relayer) FilterByClientID() gin.HandlerFunc {
 				WithValues("opsIncluded", opsIncluded)
 
 			OpsFailed := opsSeen - opsIncluded
-			if OpsFailed < banThreshold {
+			if r.bannedThreshold == NoBanThreshold || OpsFailed < r.bannedThreshold {
 				return nil
 			}
 
 			isBanned = true
+			os = opsSeen
+			oi = opsIncluded
 			return nil
 		})
 		if err != nil {
@@ -101,10 +122,21 @@ func (r *Relayer) FilterByClientID() gin.HandlerFunc {
 			c.Abort()
 		}
 
-		isBanned = false
 		if isBanned {
 			l.Info("client banned")
 			c.Status(http.StatusForbidden)
+			c.JSON(
+				http.StatusForbidden,
+				gin.H{
+					"error": fmt.Sprintf(
+						"opsSeen (%d) exceeds opsIncluded (%d) by allowed threshold (%d). Wait %s to retry.",
+						os,
+						oi,
+						r.bannedThreshold,
+						r.bannedTimeWindow,
+					),
+				},
+			)
 			c.Abort()
 		} else {
 			l.Info("client ok")
@@ -145,7 +177,7 @@ func (r *Relayer) MapUserOpHashToClientID() gin.HandlerFunc {
 				return err
 			}
 
-			return incrementOpsSeenByClientID(txn, cid)
+			return incrementOpsSeenByClientID(txn, cid, r.bannedTimeWindow)
 		})
 		if err != nil {
 			l.Error(err, "map_userop_hash_to_client_id failed")
@@ -175,8 +207,9 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 
 			// Estimate gas for handleOps() and drop all userOps that cause unexpected reverts.
 			var gas uint64
+			estRev := []string{}
 			for len(ctx.Batch) > 0 {
-				est, revert, err := entrypoint.EstimateHandleOpsGas(
+				est, revert, err := transaction.EstimateHandleOpsGas(
 					r.eoa,
 					r.eth,
 					ctx.ChainID,
@@ -189,6 +222,7 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					return err
 				} else if revert != nil {
 					ctx.MarkOpIndexForRemoval(revert.OpIndex)
+					estRev = append(estRev, revert.Reason)
 
 					hashes := getUserOpHashesFromOps(ctx.EntryPoint, ctx.ChainID, ctx.PendingRemoval...)
 					if err := removeUserOpHashEntries(txn, hashes...); err != nil {
@@ -199,10 +233,12 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					break
 				}
 			}
+			ctx.Data["relayer_est_revert_reasons"] = estRev
 
 			// Call handleOps() with gas estimate and drop all userOps that cause unexpected reverts.
+			txnRev := []string{}
 			for len(ctx.Batch) > 0 {
-				t, revert, err := entrypoint.HandleOps(
+				t, revert, err := transaction.HandleOps(
 					r.eoa,
 					r.eth,
 					ctx.ChainID,
@@ -210,8 +246,6 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					ctx.Batch,
 					r.beneficiary,
 					gas,
-					ctx.Batch[0].MaxPriorityFeePerGas,
-					ctx.Batch[0].MaxFeePerGas,
 					r.eip1559Supported,
 				)
 
@@ -219,6 +253,7 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					return err
 				} else if revert != nil {
 					ctx.MarkOpIndexForRemoval(revert.OpIndex)
+					txnRev = append(txnRev, revert.Reason)
 
 					hashes := getUserOpHashesFromOps(ctx.EntryPoint, ctx.ChainID, ctx.PendingRemoval...)
 					if err := removeUserOpHashEntries(txn, hashes...); err != nil {
@@ -229,10 +264,11 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 					break
 				}
 			}
+			ctx.Data["relayer_txn_revert_reasons"] = txnRev
 
 			hashes := getUserOpHashesFromOps(ctx.EntryPoint, ctx.ChainID, ctx.Batch...)
 			del = append([]string{}, hashes...)
-			return incrementOpsIncludedByUserOpHashes(txn, hashes...)
+			return incrementOpsIncludedByUserOpHashes(txn, r.bannedTimeWindow, hashes...)
 		})
 		if err != nil {
 			return err

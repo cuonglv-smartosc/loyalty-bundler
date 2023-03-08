@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	badger "github.com/dgraph-io/badger/v3"
 	"github.com/ethereum/go-ethereum/common"
@@ -24,21 +23,6 @@ import (
 	"github.com/stackup-wallet/stackup-bundler/pkg/modules/relay"
 	"github.com/stackup-wallet/stackup-bundler/pkg/signer"
 )
-
-func runDBGarbageCollection(db *badger.DB) {
-	go func(db *badger.DB) {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-
-		for range ticker.C {
-		again:
-			err := db.RunValueLogGC(0.7)
-			if err == nil {
-				goto again
-			}
-		}
-	}(db)
-}
 
 func PrivateMode() {
 	conf := config.GetValues()
@@ -77,12 +61,30 @@ func PrivateMode() {
 		log.Fatal(err)
 	}
 
-	check := checks.New(rpc, conf.MaxVerificationGas)
-	relayer := relay.New(db, eoa, eth, chain, beneficiary, conf.EIP1559Supported, logr)
+	check := checks.New(
+		db,
+		rpc,
+		conf.MaxVerificationGas,
+		conf.MaxOpsForUnstakedSender,
+		conf.BundlerCollectorTracer,
+	)
+
+	relayer := relay.New(db, eoa, eth, chain, beneficiary, logr, conf.EIP1559Supported)
+	if conf.RelayerBannedThreshold > 0 {
+		relayer.SetBannedThreshold(conf.RelayerBannedThreshold)
+	}
+	if conf.RelayerBannedTimeWindow > 0 {
+		relayer.SetBannedTimeWindow(conf.RelayerBannedTimeWindow)
+	}
+
 	paymaster := paymaster.New(db)
 
 	// Init Client
 	c := client.New(mem, chain, conf.SupportedEntryPoints)
+	c.SetGetUserOpReceiptFunc(client.GetUserOpReceiptWithEthClient(eth))
+	c.SetGetSimulateValidationFunc(client.GetSimulateValidationWithRpcClient(rpc))
+	c.SetGetCallGasEstimateFunc(client.GetCallGasEstimateWithEthClient(eth))
+	c.SetGetUserOpByHashFunc(client.GetUserOpByHashWithEthClient(eth))
 	c.UseLogger(logr)
 	c.UseModules(
 		check.ValidateOpValues(),
@@ -95,29 +97,47 @@ func PrivateMode() {
 	b := bundler.New(mem, chain, conf.SupportedEntryPoints)
 	b.UseLogger(logr)
 	b.UseModules(
+		check.CodeHashes(),
 		check.PaymasterDeposit(),
 		relayer.SendUserOperation(),
 		paymaster.IncOpsIncluded(),
+		check.Clean(),
 	)
-	b.Run()
+	if err := b.Run(); err != nil {
+		log.Fatal(err)
+	}
+
+	// init Debug
+	var d *client.Debug
+	if conf.DebugMode {
+		d = client.NewDebug(eoa, eth, mem, b, chain, conf.SupportedEntryPoints[0], beneficiary)
+		b.SetMaxBatch(1)
+		relayer.SetBannedThreshold(relay.NoBanThreshold)
+	}
 
 	// Init HTTP server
 	gin.SetMode(conf.GinMode)
 	r := gin.New()
+	if err := r.SetTrustedProxies(nil); err != nil {
+		log.Fatal(err)
+	}
 	r.Use(
 		cors.Default(),
 		logger.WithLogr(logr),
 		gin.Recovery(),
 	)
-	r.SetTrustedProxies(nil)
 	r.GET("/ping", func(g *gin.Context) {
 		g.Status(http.StatusOK)
 	})
-	r.POST(
-		"/",
+	handlers := []gin.HandlerFunc{
 		relayer.FilterByClientID(),
-		jsonrpc.Controller(client.NewRpcAdapter(c)),
+		jsonrpc.Controller(client.NewRpcAdapter(c, d)),
 		relayer.MapUserOpHashToClientID(),
-	)
-	r.Run(fmt.Sprintf(":%d", conf.Port))
+	}
+	r.POST("/", handlers...)
+	r.POST("/rpc", handlers...)
+
+	if err := r.Run(fmt.Sprintf(":%d", conf.Port)); err != nil {
+		log.Fatal(err)
+	}
 }

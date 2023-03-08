@@ -25,7 +25,6 @@ RUN set -x && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -
 
 # Copy the binary to the production image from the builder stage.
 COPY --from=builder /app/stackup-bundler /app/stackup-bundler
-COPY --from=builder /app/.env /
 
 EXPOSE 4337
 

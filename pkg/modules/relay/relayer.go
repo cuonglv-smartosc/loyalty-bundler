@@ -95,32 +95,32 @@ func (r *Relayer) FilterByClientID() gin.HandlerFunc {
 
 		isBanned := false
 		var os, oi int
-		cid := ginutils.GetClientIPFromXFF(c)
-		err := r.db.View(func(txn *badger.Txn) error {
-			opsSeen, opsIncluded, err := getOpsCountByClientID(txn, cid)
-			if err != nil {
-				return err
-			}
-			l = l.
-				WithValues("client_id", cid).
-				WithValues("opsSeen", opsSeen).
-				WithValues("opsIncluded", opsIncluded)
+		// cid := ginutils.GetClientIPFromXFF(c)
+		// err := r.db.View(func(txn *badger.Txn) error {
+		// 	opsSeen, opsIncluded, err := getOpsCountByClientID(txn, cid)
+		// 	if err != nil {
+		// 		return err
+		// 	}
+		// 	l = l.
+		// 		WithValues("client_id", cid).
+		// 		WithValues("opsSeen", opsSeen).
+		// 		WithValues("opsIncluded", opsIncluded)
 
-			OpsFailed := opsSeen - opsIncluded
-			if r.bannedThreshold == NoBanThreshold || OpsFailed < r.bannedThreshold {
-				return nil
-			}
+		// 	OpsFailed := opsSeen - opsIncluded
+		// 	if r.bannedThreshold == NoBanThreshold || OpsFailed < r.bannedThreshold {
+		// 		return nil
+		// 	}
 
-			isBanned = true
-			os = opsSeen
-			oi = opsIncluded
-			return nil
-		})
-		if err != nil {
-			l.Error(err, "filter_by_client failed")
-			c.Status(http.StatusInternalServerError)
-			c.Abort()
-		}
+		// 	isBanned = true
+		// 	os = opsSeen
+		// 	oi = opsIncluded
+		// 	return nil
+		// })
+		// if err != nil {
+		// 	l.Error(err, "filter_by_client failed")
+		// 	c.Status(http.StatusInternalServerError)
+		// 	c.Abort()
+		// }
 
 		if isBanned {
 			l.Info("client banned")

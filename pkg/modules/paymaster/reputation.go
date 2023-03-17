@@ -3,6 +3,8 @@
 package paymaster
 
 import (
+	"errors"
+
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/dgraph-io/badger/v3"
 	"github.com/ethereum/go-ethereum/common"
@@ -35,14 +37,14 @@ func (r *Reputation) CheckStatus() modules.UserOpHandlerFunc {
 				return nil
 			}
 
-			// status, err := getStatus(txn, paymaster)
-			// if err != nil {
-			// 	return err
-			// }
+			status, err := getStatus(txn, paymaster)
+			if err != nil {
+				return err
+			}
 
-			// if status == banned {
-			// 	return errors.New("paymaster: is currently banned")
-			// }
+			if status == banned {
+				return errors.New("paymaster: is currently banned")
+			}
 			// TODO: Implement logic for throttled status
 
 			return nil

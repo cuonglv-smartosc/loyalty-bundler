@@ -163,7 +163,7 @@ func (s *Standalone) PaymasterDeposit() modules.BatchHandlerFunc {
 			}
 
 			if _, ok := deps[pm]; !ok {
-				dep, err := ep.GetDepositInfo(nil, pm)
+				dep, err := ep.Deposits(nil, pm)
 				if err != nil {
 					return err
 				}

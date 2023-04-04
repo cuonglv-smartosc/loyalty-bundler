@@ -1,8 +1,6 @@
 package simulation
 
 import (
-	"fmt"
-
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stackup-wallet/stackup-bundler/pkg/tracer"
 	"github.com/stackup-wallet/stackup-bundler/pkg/userop"
@@ -19,24 +17,43 @@ func newKnownEntity(
 	res *tracer.BundlerCollectorReturn,
 	stakes EntityStakes,
 ) (knownEntity, error) {
-	if len(res.NumberLevels) != 3 {
-		return nil, fmt.Errorf("unexpected NumberLevels length in tracing result: %d", len(res.NumberLevels))
+	// if len(res.NumberLevels) != 3 {
+	// 	fmt.Println(res.NumberLevels)
+	// 	return nil, fmt.Errorf("unexpected NumberLevels length in tracing result: %d", len(res.NumberLevels))
+	// }
+
+	var (
+		factoryInfo   tracer.NumberLevelInfo
+		accountInfo   tracer.NumberLevelInfo
+		paymasterInfo tracer.NumberLevelInfo
+	)
+
+	if len(res.NumberLevels) > 0 {
+		factoryInfo = res.NumberLevels[0]
+	}
+
+	if len(res.NumberLevels) > 1 {
+		accountInfo = res.NumberLevels[1]
+	}
+
+	if len(res.NumberLevels) > 2 {
+		paymasterInfo = res.NumberLevels[2]
 	}
 
 	return knownEntity{
 		"factory": {
 			Address:  op.GetFactory(),
-			Info:     res.NumberLevels[factoryNumberLevel],
+			Info:     factoryInfo,
 			IsStaked: stakes[op.GetFactory()] != nil && stakes[op.GetFactory()].Staked,
 		},
 		"account": {
 			Address:  op.Sender,
-			Info:     res.NumberLevels[accountNumberLevel],
+			Info:     accountInfo,
 			IsStaked: stakes[op.Sender] != nil && stakes[op.Sender].Staked,
 		},
 		"paymaster": {
 			Address:  op.GetPaymaster(),
-			Info:     res.NumberLevels[paymasterNumberLevel],
+			Info:     paymasterInfo,
 			IsStaked: stakes[op.GetPaymaster()] != nil && stakes[op.GetPaymaster()].Staked,
 		},
 	}, nil

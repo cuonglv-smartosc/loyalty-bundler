@@ -34,6 +34,8 @@ func NewFailedOp(err error) (*FailedOpRevert, error) {
 	}
 
 	data, ok := rpcErr.ErrorData().(string)
+	fmt.Println("error:", data)
+
 	if !ok {
 		return nil, fmt.Errorf(
 			"failedOp: cannot assert type: data is not of type string, err: %s, data: %s",

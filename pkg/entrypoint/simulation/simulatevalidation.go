@@ -41,5 +41,9 @@ func SimulateValidation(
 		return nil, errors.NewRPCError(errors.REJECTED_BY_EP_OR_ACCOUNT, fo.Reason, fo)
 	}
 
+	if sim.ReturnInfo.SigFailed {
+		return nil, fmt.Errorf("account signature error")
+	}
+
 	return sim, nil
 }

@@ -1,8 +1,6 @@
 package checks
 
 import (
-	"fmt"
-
 	"github.com/stackup-wallet/stackup-bundler/pkg/userop"
 )
 
@@ -18,9 +16,9 @@ func ValidateFeePerGas(op *userop.UserOperation, gbf GetBaseFeeFunc) error {
 		return nil
 	}
 
-	if op.MaxFeePerGas.Cmp(bf) < 0 {
-		return fmt.Errorf("maxFeePerGas: must be equal to or greater than current block.basefee")
-	}
+	//if op.MaxFeePerGas.Cmp(bf) < 0 {
+	//	return fmt.Errorf("maxFeePerGas: must be equal to or greater than current block.basefee")
+	//}
 
 	return nil
 }

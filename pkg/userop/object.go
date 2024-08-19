@@ -142,14 +142,14 @@ func (op *UserOperation) PackForSignature() []byte {
 	}{
 		op.Sender,
 		op.Nonce,
-		op.InitCode,
-		op.CallData,
+		crypto.Keccak256(op.InitCode),
+		crypto.Keccak256(op.CallData),
 		op.CallGasLimit,
 		op.VerificationGasLimit,
 		op.PreVerificationGas,
 		op.MaxFeePerGas,
 		op.MaxPriorityFeePerGas,
-		op.PaymasterAndData,
+		crypto.Keccak256(op.PaymasterAndData),
 		[]byte{},
 	})
 

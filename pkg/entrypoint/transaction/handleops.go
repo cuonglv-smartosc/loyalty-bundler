@@ -3,7 +3,6 @@ package transaction
 import (
 	bytesPkg "bytes"
 	"context"
-	"math"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum"
@@ -46,7 +45,6 @@ func EstimateHandleOpsGas(
 	if err != nil {
 		return 0, nil, err
 	}
-	auth.GasLimit = math.MaxUint64
 	auth.NoSend = true
 
 	tx, err := ep.HandleOps(auth, toAbiType(batch), beneficiary)

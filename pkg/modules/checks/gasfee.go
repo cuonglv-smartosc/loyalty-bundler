@@ -7,18 +7,18 @@ import (
 // ValidateFeePerGas checks the maxFeePerGas is sufficiently high to be included with the current
 // block.basefee.
 func ValidateFeePerGas(op *userop.UserOperation, gbf GetBaseFeeFunc) error {
-	bf, err := gbf()
-	if err != nil {
-		return err
-	}
+	// bf, err := gbf()
+	// if err != nil {
+	// 	return err
+	// }
 
-	if bf == nil {
-		return nil
-	}
+	// if bf == nil {
+	// 	return nil
+	// }
 
-	//if op.MaxFeePerGas.Cmp(bf) < 0 {
-	//	return fmt.Errorf("maxFeePerGas: must be equal to or greater than current block.basefee")
-	//}
+	// if op.MaxFeePerGas.Cmp(bf) < 0 {
+	// 	return fmt.Errorf("maxFeePerGas: must be equal to or greater than current block.basefee")
+	// }
 
 	return nil
 }

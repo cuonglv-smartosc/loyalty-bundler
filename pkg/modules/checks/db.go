@@ -2,6 +2,7 @@ package checks
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/dgraph-io/badger/v3"
 	"github.com/ethereum/go-ethereum/common"
@@ -23,6 +24,8 @@ func saveCodeHashes(db *badger.DB, userOpHash common.Hash, codeHashes []codeHash
 		if err != nil {
 			return err
 		}
+
+		fmt.Println(getCodeHashesKey(userOpHash), data)
 
 		return txn.Set(getCodeHashesKey(userOpHash), data)
 	})

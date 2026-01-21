@@ -1,6 +1,6 @@
 module github.com/stackup-wallet/stackup-bundler
 
-go 1.19
+go 1.24.0
 
 require (
 	github.com/deckarep/golang-set/v2 v2.1.0
@@ -19,8 +19,8 @@ require (
 	github.com/spf13/cobra v1.6.0
 	github.com/spf13/viper v1.13.0
 	github.com/wangjia184/sortedset v0.0.0-20220209072355-af6d6d227aa7
-	golang.org/x/sync v0.0.0-20210220032951-036812b2e83c
-	golang.org/x/text v0.3.7
+	golang.org/x/sync v0.19.0
+	golang.org/x/text v0.33.0
 )
 
 require (

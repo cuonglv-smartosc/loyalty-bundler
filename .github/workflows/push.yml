@@ -2,7 +2,7 @@ name: Build docker image
 
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
 
   workflow_dispatch:
     inputs:
@@ -13,10 +13,55 @@ on:
         type: choice
         options:
           - develop
+          - production
 
 jobs:
-  docker:
+  setup:
     runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      docker-image: ${{ steps.env.outputs.docker-image }}
+      sanitized-commit-message: ${{ steps.sanitize.outputs.message }}
+
+    steps:
+      - name: Sanitize commit message
+        id: sanitize
+        run: |
+          SANITIZED_MESSAGE=$(echo "${{ github.event.head_commit.message }}" | tr '\n' ' ' | sed 's/"/\\"/g')
+          echo "message=${SANITIZED_MESSAGE}" >> $GITHUB_OUTPUT
+
+      - name: Determine environment
+        id: env
+        run: |
+          if [ "${{ github.ref }}" == "refs/heads/main" ]; then
+            ENV="develop"
+          elif [ "${{ github.ref }}" == "refs/heads/production" ]; then
+            ENV="production"
+          elif [ "${{ github.event.inputs.environment }}" != "" ]; then
+            ENV="${{ github.event.inputs.environment }}"
+          else
+            ENV="develop"
+          fi
+
+          # Generate docker image name
+          DOCKER_IMAGE="412717959537.dkr.ecr.ap-southeast-1.amazonaws.com/smartloyalty/loyalty-bundler"
+
+          # Output results
+          echo "environment=${ENV}" >> $GITHUB_OUTPUT
+          echo "docker-image=${DOCKER_IMAGE}" >> $GITHUB_OUTPUT
+          echo "🌍 Environment: ${ENV}"
+          echo "📦 Docker Image: ${DOCKER_IMAGE}"
+
+  build-and-push:
+    needs: [setup]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.setup.outputs.environment }}
+    outputs:
+      commit-sha: ${{ steps.commit.outputs.short-sha }}
+      full-sha: ${{ steps.commit.outputs.full-sha }}
+      full-image: ${{ steps.commit.outputs.full-image }}
+      build-status: ${{ steps.build.outcome }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,23 +74,15 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
 
           # Full image with commit SHA as tag
-          ECR_REPO="412717959537.dkr.ecr.ap-southeast-1.amazonaws.com/smartloyalty/loyalty-bundler"
-          FULL_IMAGE="${ECR_REPO}:${SHORT_SHA}"
+          FULL_IMAGE="${{ needs.setup.outputs.docker-image }}:${SHORT_SHA}"
 
           echo "full-sha=${FULL_SHA}" >> $GITHUB_OUTPUT
           echo "short-sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
           echo "full-image=${FULL_IMAGE}" >> $GITHUB_OUTPUT
-          echo "ecr-repo=${ECR_REPO}" >> $GITHUB_OUTPUT
 
           echo "🔍 Full SHA: ${FULL_SHA}"
           echo "🏷️ Short SHA: ${SHORT_SHA}"
           echo "📦 Full Image: ${FULL_IMAGE}"
-
-      - name: Sanitize commit message
-        id: sanitize
-        run: |
-          SANITIZED_MESSAGE=$(echo "${{ github.event.head_commit.message }}" | tr '\n' ' ' | sed 's/"/\\"/g')
-          echo "message=${SANITIZED_MESSAGE}" >> $GITHUB_OUTPUT
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v2
@@ -65,6 +102,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -72,7 +110,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: |
             ${{ steps.commit.outputs.full-image }}
-            ${{ steps.commit.outputs.ecr-repo }}:latest
+            ${{ needs.setup.outputs.docker-image }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.commit.outputs.full-sha }}
@@ -80,8 +118,9 @@ jobs:
             service=stackup-bundler
             git.commit.sha=${{ steps.commit.outputs.full-sha }}
             git.commit.short=${{ steps.commit.outputs.short-sha }}
-            git.commit.message="${{ steps.sanitize.outputs.message }}"
+            git.commit.message="${{ needs.setup.outputs.sanitized-commit-message }}"
             git.commit.author="${{ github.event.head_commit.author.name }}"
             git.branch=${{ github.ref_name }}
+            git.environment=${{ needs.setup.outputs.environment }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -1,6 +1,6 @@
 module github.com/stackup-wallet/stackup-bundler
 
-go 1.19
+go 1.21
 
 require (
 	github.com/deckarep/golang-set/v2 v2.1.0
@@ -11,7 +11,7 @@ require (
 	github.com/go-logr/logr v1.2.3
 	github.com/go-logr/zerologr v1.2.2
 	github.com/go-playground/validator/v10 v10.11.1
-	github.com/google/go-cmp v0.5.9
+	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.2.0
 	github.com/metachris/flashbotsrpc v0.5.0
 	github.com/mitchellh/mapstructure v1.5.0

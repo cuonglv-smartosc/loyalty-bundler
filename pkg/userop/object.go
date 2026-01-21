@@ -125,47 +125,70 @@ func (op *UserOperation) Pack() []byte {
 }
 
 // PackForSignature returns a minimal message of the userOp. This can be used to generate a userOpHash.
+// This matches the Solidity UserOperationLib.pack() function which uses abi.encode with individual parameters
+// instead of packing a struct tuple.
 func (op *UserOperation) PackForSignature() []byte {
-	args := getAbiArgs()
-	packed, _ := args.Pack(&struct {
-		Sender               common.Address
-		Nonce                *big.Int
-		InitCode             []byte
-		CallData             []byte
-		CallGasLimit         *big.Int
-		VerificationGasLimit *big.Int
-		PreVerificationGas   *big.Int
-		MaxFeePerGas         *big.Int
-		MaxPriorityFeePerGas *big.Int
-		PaymasterAndData     []byte
-		Signature            []byte
-	}{
+	// Define ABI types for each parameter
+	addressType, _ := abi.NewType("address", "", nil)
+	uint256Type, _ := abi.NewType("uint256", "", nil)
+	bytes32Type, _ := abi.NewType("bytes32", "", nil)
+
+	// Pack using abi.encode (equivalent to abi.Pack with individual arguments)
+	args := abi.Arguments{
+		{Type: addressType}, // sender
+		{Type: uint256Type}, // nonce
+		{Type: bytes32Type}, // hashInitCode
+		{Type: bytes32Type}, // hashCallData
+		{Type: uint256Type}, // callGasLimit
+		{Type: uint256Type}, // verificationGasLimit
+		{Type: uint256Type}, // preVerificationGas
+		{Type: uint256Type}, // maxFeePerGas
+		{Type: uint256Type}, // maxPriorityFeePerGas
+		{Type: bytes32Type}, // hashPaymasterAndData
+	}
+
+	packed, _ := args.Pack(
 		op.Sender,
 		op.Nonce,
-		crypto.Keccak256(op.InitCode),
-		crypto.Keccak256(op.CallData),
+		crypto.Keccak256Hash(op.InitCode),
+		crypto.Keccak256Hash(op.CallData),
 		op.CallGasLimit,
 		op.VerificationGasLimit,
 		op.PreVerificationGas,
 		op.MaxFeePerGas,
 		op.MaxPriorityFeePerGas,
-		crypto.Keccak256(op.PaymasterAndData),
-		[]byte{},
-	})
+		crypto.Keccak256Hash(op.PaymasterAndData),
+	)
 
-	// Return with stripped leading word (total length) and trailing word (zero-length signature).
-	enc := hexutil.Encode(packed)
-	enc = "0x" + enc[66:len(enc)-64]
-	return (hexutil.MustDecode(enc))
+	return packed
 }
 
 // GetUserOpHash returns the hash of the userOp + entryPoint address + chainID.
+// This matches the Solidity contract's getUserOpHash() function which uses:
+// keccak256(abi.encode(userOp.hash(), address(this), block.chainid))
 func (op *UserOperation) GetUserOpHash(entryPoint common.Address, chainID *big.Int) common.Hash {
-	return crypto.Keccak256Hash(
-		crypto.Keccak256(op.PackForSignature()),
-		common.LeftPadBytes(entryPoint.Bytes(), 32),
-		common.LeftPadBytes(chainID.Bytes(), 32),
+	// First, compute userOp.hash() = keccak256(pack(userOp))
+	userOpHash := crypto.Keccak256Hash(op.PackForSignature())
+
+	// Then compute keccak256(abi.encode(userOpHash, entryPoint, chainID))
+	// abi.encode will pad address to 32 bytes and encode all parameters
+	bytes32Type, _ := abi.NewType("bytes32", "", nil)
+	addressType, _ := abi.NewType("address", "", nil)
+	uint256Type, _ := abi.NewType("uint256", "", nil)
+
+	args := abi.Arguments{
+		{Type: bytes32Type}, // userOpHash
+		{Type: addressType}, // entryPoint
+		{Type: uint256Type}, // chainID
+	}
+
+	encoded, _ := args.Pack(
+		userOpHash,
+		entryPoint,
+		chainID,
 	)
+
+	return crypto.Keccak256Hash(encoded)
 }
 
 // MarshalJSON returns a JSON encoding of the UserOperation.

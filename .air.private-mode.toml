@@ -4,7 +4,7 @@ tmp_dir = "tmp"
 
 [build]
   args_bin = []
-  bin = ";ERC4337_BUNDLER_GIN_MODE=debug ./tmp/stackup-bundler start --mode private"
+  entrypoint = "./tmp/stackup-bundler"
   cmd = "go build -o ./tmp/stackup-bundler main.go"
   delay = 1000
   exclude_dir = ["assets", "tmp", "vendor", "testdata"]
@@ -12,7 +12,7 @@ tmp_dir = "tmp"
   exclude_regex = ["_test.go"]
   exclude_unchanged = false
   follow_symlink = false
-  full_bin = ""
+  full_bin = "sh -c 'ERC4337_BUNDLER_GIN_MODE=debug ./tmp/stackup-bundler start --mode private'"
   include_dir = []
   include_ext = ["go", "tpl", "tmpl", "html"]
   kill_delay = "0s"

@@ -83,6 +83,11 @@ func (r *Relayer) SetBannedTimeWindow(limit time.Duration) {
 	r.bannedTimeWindow = limit
 }
 
+// GetUserOpHashToTxHash retrieves the transaction hash for a given userOpHash from BadgerDB.
+func (r *Relayer) GetUserOpHashToTxHash(userOpHash string) (string, error) {
+	return GetUserOpHashToTxHash(r.db, userOpHash)
+}
+
 // FilterByClientID is a custom Gin middleware used to prevent requests from banned clients from adding their
 // userOps to the mempool. Identifiers are prioritized by the following values:
 //  1. X-Forwarded-By header: The first IP address in the array which is assumed to be the client
@@ -260,7 +265,17 @@ func (r *Relayer) SendUserOperation() modules.BatchHandlerFunc {
 						return err
 					}
 				} else {
-					ctx.Data["txn_hash"] = t.Hash().String()
+					txHash := t.Hash().String()
+					ctx.Data["txn_hash"] = txHash
+					
+					// Save mapping userOpHash -> txHash for all userOps in the batch
+					hashes := getUserOpHashesFromOps(ctx.EntryPoint, ctx.ChainID, ctx.Batch...)
+					for _, hash := range hashes {
+						if err := mapUserOpHashToTxHash(txn, hash, txHash); err != nil {
+							// Log error but don't fail the transaction
+							r.logger.Error(err, "Failed to save userOpHash->txHash mapping", "userop_hash", hash, "tx_hash", txHash)
+						}
+					}
 					break
 				}
 			}

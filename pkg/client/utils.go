@@ -89,3 +89,21 @@ func GetUserOpByHashWithEthClient(eth *ethclient.Client) GetUserOpByHashFunc {
 		return filter.GetUserOperationByHash(eth, hash, ep, chain)
 	}
 }
+
+// GetUserOpTxHashFunc is a general interface for fetching a transaction hash given a userOpHash.
+type GetUserOpTxHashFunc = func(userOpHash string) (string, error)
+
+func getUserOpTxHashNoop() GetUserOpTxHashFunc {
+	return func(userOpHash string) (string, error) {
+		//lint:ignore ST1005 This needs to match the bundler test spec.
+		return "", errors.New("Missing/invalid userOpHash")
+	}
+}
+
+// GetUserOpTxHashWithRelayer returns an implementation of GetUserOpTxHashFunc that relies on a relayer
+// to fetch a transaction hash from BadgerDB.
+func GetUserOpTxHashWithRelayer(getTxHashFunc func(string) (string, error)) GetUserOpTxHashFunc {
+	return func(userOpHash string) (string, error) {
+		return getTxHashFunc(userOpHash)
+	}
+}

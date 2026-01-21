@@ -29,6 +29,7 @@ type Client struct {
 	getSimulateValidation GetSimulateValidationFunc
 	getCallGasEstimate    GetCallGasEstimateFunc
 	getUserOpByHash       GetUserOpByHashFunc
+	getUserOpTxHash       GetUserOpTxHashFunc
 }
 
 // New initializes a new ERC-4337 client which can be extended with modules for validating UserOperations
@@ -48,6 +49,7 @@ func New(
 		getSimulateValidation: getSimulateValidationNoop(),
 		getCallGasEstimate:    getCallGasEstimateNoop(),
 		getUserOpByHash:       getUserOpByHashNoop(),
+		getUserOpTxHash:       getUserOpTxHashNoop(),
 	}
 }
 
@@ -93,6 +95,12 @@ func (i *Client) SetGetCallGasEstimateFunc(fn GetCallGasEstimateFunc) {
 // address, and chain ID. This function is called in *Client.GetUserOperationByHash.
 func (i *Client) SetGetUserOpByHashFunc(fn GetUserOpByHashFunc) {
 	i.getUserOpByHash = fn
+}
+
+// SetGetUserOpTxHashFunc defines a general function for fetching a transaction hash given a userOpHash.
+// This function is called in *Client.GetUserOperationTxHash.
+func (i *Client) SetGetUserOpTxHashFunc(fn GetUserOpTxHashFunc) {
+	i.getUserOpTxHash = fn
 }
 
 // SendUserOperation implements the method call for eth_sendUserOperation.
@@ -238,4 +246,25 @@ func (i *Client) SupportedEntryPoints() ([]string, error) {
 // This method is used to validate that the client's chainID is in sync with the caller.
 func (i *Client) ChainID() (string, error) {
 	return hexutil.EncodeBig(i.chainID), nil
+}
+
+// GetUserOperationTxHash fetches a transaction hash based on a userOpHash returned by
+// *Client.SendUserOperation. This is a custom method that doesn't require querying blockchain logs.
+func (i *Client) GetUserOperationTxHash(userOpHash string) (string, error) {
+	// Init logger
+	l := i.logger.WithName("eth_getUserOperationTxHash").WithValues("userop_hash", userOpHash)
+
+	txHash, err := i.getUserOpTxHash(userOpHash)
+	if err != nil {
+		l.Error(err, "eth_getUserOperationTxHash error")
+		return "", err
+	}
+
+	if txHash == "" {
+		//lint:ignore ST1005 This needs to match the bundler test spec.
+		return "", errors.New("Missing/invalid userOpHash")
+	}
+
+	l.Info("eth_getUserOperationTxHash ok", "tx_hash", txHash)
+	return txHash, nil
 }

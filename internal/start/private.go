@@ -85,6 +85,7 @@ func PrivateMode() {
 	c.SetGetSimulateValidationFunc(client.GetSimulateValidationWithRpcClient(rpc))
 	c.SetGetCallGasEstimateFunc(client.GetCallGasEstimateWithEthClient(eth))
 	c.SetGetUserOpByHashFunc(client.GetUserOpByHashWithEthClient(eth))
+	c.SetGetUserOpTxHashFunc(client.GetUserOpTxHashWithRelayer(relayer.GetUserOpHashToTxHash))
 	c.UseLogger(logr)
 	c.UseModules(
 		check.ValidateOpValues(),

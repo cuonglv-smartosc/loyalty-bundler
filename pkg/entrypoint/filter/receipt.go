@@ -44,6 +44,56 @@ func GetUserOperationReceipt(
 	userOpHash string,
 	entryPoint common.Address,
 ) (*UserOperationReceipt, error) {
+	// Try pagination first to work around RPC proxy limitations
+	event, err := findUserOperationEventInBatches(eth, userOpHash, entryPoint)
+	if err != nil {
+		return nil, err
+	}
+	if event != nil {
+		// Found event via pagination, process it
+		receipt, err := eth.TransactionReceipt(context.Background(), event.Raw.TxHash)
+		if err != nil {
+			return nil, err
+		}
+		tx, isPending, err := eth.TransactionByHash(context.Background(), event.Raw.TxHash)
+		if err != nil {
+			return nil, err
+		} else if isPending {
+			//lint:ignore ST1005 This needs to match the bundler test spec.
+			return nil, errors.New("Missing/invalid userOpHash")
+		}
+		msg, err := tx.AsMessage(types.LatestSignerForChainID(tx.ChainId()), common.Big1)
+		if err != nil {
+			return nil, err
+		}
+
+		txnReceipt := &parsedTransaction{
+			BlockHash:         receipt.BlockHash,
+			BlockNumber:       hexutil.EncodeBig(receipt.BlockNumber),
+			From:              msg.From(),
+			CumulativeGasUsed: hexutil.EncodeBig(big.NewInt(0).SetUint64(receipt.CumulativeGasUsed)),
+			GasUsed:           hexutil.EncodeBig(big.NewInt(0).SetUint64(receipt.GasUsed)),
+			Logs:              receipt.Logs,
+			LogsBloom:         receipt.Bloom,
+			TransactionHash:   receipt.TxHash,
+			TransactionIndex:  hexutil.EncodeBig(big.NewInt(0).SetUint64(uint64(receipt.TransactionIndex))),
+			EffectiveGasPrice: hexutil.EncodeBig(tx.GasPrice()),
+		}
+		return &UserOperationReceipt{
+			UserOpHash:    event.UserOpHash,
+			Sender:        event.Sender,
+			Paymaster:     event.Paymaster,
+			Nonce:         hexutil.EncodeBig(event.Nonce),
+			Success:       event.Success,
+			ActualGasCost: hexutil.EncodeBig(event.ActualGasCost),
+			ActualGasUsed: hexutil.EncodeBig(event.ActualGasUsed),
+			From:          msg.From(),
+			Receipt:       txnReceipt,
+			Logs:          []*types.Log{&event.Raw},
+		}, nil
+	}
+
+	// Fallback: try single batch query (for backward compatibility)
 	it, err := filterUserOperationEvent(eth, userOpHash, entryPoint)
 	if err != nil {
 		return nil, err

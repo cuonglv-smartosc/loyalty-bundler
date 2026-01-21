@@ -42,6 +42,13 @@ func (r *RpcAdapter) Eth_getUserOperationByHash(
 	return r.client.GetUserOperationByHash(userOpHash)
 }
 
+// Eth_getUserOperationTxHash routes method calls to *Client.GetUserOperationTxHash.
+func (r *RpcAdapter) Eth_getUserOperationTxHash(
+	userOpHash string,
+) (string, error) {
+	return r.client.GetUserOperationTxHash(userOpHash)
+}
+
 // Eth_supportedEntryPoints routes method calls to *Client.SupportedEntryPoints.
 func (r *RpcAdapter) Eth_supportedEntryPoints() ([]string, error) {
 	return r.client.SupportedEntryPoints()

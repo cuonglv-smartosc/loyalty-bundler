@@ -19,6 +19,7 @@ var (
 	keyPrefix        = dbutils.JoinValues("relay")
 	opsCountPrefix   = dbutils.JoinValues(keyPrefix, "opsCount")
 	userOpHashPrefix = dbutils.JoinValues(keyPrefix, "userOpHash")
+	txHashPrefix     = dbutils.JoinValues(keyPrefix, "txHash")
 )
 
 func getOpsCountKey(clientID string) []byte {
@@ -27,6 +28,10 @@ func getOpsCountKey(clientID string) []byte {
 
 func getUserOpHashKey(userOpHash string) []byte {
 	return []byte(dbutils.JoinValues(userOpHashPrefix, userOpHash))
+}
+
+func getTxHashKey(userOpHash string) []byte {
+	return []byte(dbutils.JoinValues(txHashPrefix, userOpHash))
 }
 
 func getUserOpHashesFromOps(ep common.Address, chainID *big.Int, ops ...*userop.UserOperation) []string {
@@ -134,4 +139,41 @@ func removeUserOpHashEntries(txn *badger.Txn, userOpHashes ...string) error {
 	}
 
 	return nil
+}
+
+// mapUserOpHashToTxHash saves the mapping between userOpHash and txHash to BadgerDB
+func mapUserOpHashToTxHash(txn *badger.Txn, userOpHash string, txHash string) error {
+	return txn.Set(getTxHashKey(userOpHash), []byte(txHash))
+}
+
+// getUserOpHashToTxHash retrieves the txHash from BadgerDB given a userOpHash
+func getUserOpHashToTxHash(txn *badger.Txn, userOpHash string) (string, error) {
+	item, err := txn.Get(getTxHashKey(userOpHash))
+	if err != nil && err == badger.ErrKeyNotFound {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+
+	var value []byte
+	err = item.Value(func(val []byte) error {
+		value = append([]byte{}, val...)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return string(value), nil
+}
+
+// GetUserOpHashToTxHash retrieves the txHash from BadgerDB given a userOpHash (public function for external use)
+func GetUserOpHashToTxHash(db *badger.DB, userOpHash string) (string, error) {
+	var txHash string
+	err := db.View(func(txn *badger.Txn) error {
+		var err error
+		txHash, err = getUserOpHashToTxHash(txn, userOpHash)
+		return err
+	})
+	return txHash, err
 }

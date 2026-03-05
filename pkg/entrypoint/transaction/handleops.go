@@ -5,7 +5,6 @@ import (
 	"context"
 	"math/big"
 
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -67,6 +66,8 @@ func EstimateHandleOpsGas(
 		auth.GasPrice = big.NewInt(0)
 	}
 
+	// Validate the batch by creating a no-send tx. This catches FailedOp reverts
+	// (e.g. bad signature, invalid nonce) before actually sending.
 	tx, err := ep.HandleOps(auth, toAbiType(batch), beneficiary)
 	if err != nil {
 		revert, rErr := reverts.NewFailedOp(err)
@@ -75,30 +76,13 @@ func EstimateHandleOpsGas(
 		}
 		return 0, revert, nil
 	}
+	_ = tx
 
-	est, err := eth.EstimateGas(context.Background(), ethereum.CallMsg{
-		From:       eoa.Address,
-		To:         tx.To(),
-		Gas:        0,
-		GasPrice:   tx.GasPrice(),
-		GasFeeCap:  tx.GasFeeCap(),
-		GasTipCap:  tx.GasTipCap(),
-		Value:      tx.Value(),
-		Data:       tx.Data(),
-		AccessList: tx.AccessList(),
-	})
-	if err != nil {
-		// If eth_estimateGas fails (e.g. INVALID_RETURN_DATA_BUFFER_ACCESS on some chains),
-		// fall back to the calculated gas from UserOp parameters.
-		revert, rErr := reverts.NewFailedOp(err)
-		if rErr != nil {
-			// Not a FailedOp revert — use calculated gas as fallback.
-			return totalGas, nil, nil
-		}
-		return 0, revert, nil
-	}
-
-	return est, nil, nil
+	// Skip eth_estimateGas — it returns values that are too tight for the EntryPoint's
+	// internal gas accounting (innerHandleOp requires callGasLimit + verificationGasLimit + 5000
+	// remaining gas). On zero-gas chains this is free; on paid chains the UserOp already
+	// covers the cost via its own gas fields. Use the calculated totalGas directly.
+	return totalGas, nil, nil
 }
 
 // HandleOps calls handleOps() on the EntryPoint with a given batch, gas limit, and tip. A failed call will

@@ -41,21 +41,40 @@ func EstimateHandleOpsGas(
 		return 0, nil, err
 	}
 
+	// Calculate gas from UserOp parameters to use as a fixed gas limit.
+	// This avoids eth_estimateGas which can fail on chains where the EntryPoint's
+	// _executeUserOp catch block triggers INVALID_RETURN_DATA_BUFFER_ACCESS during
+	// the binary search with insufficient gas.
+	var totalGas uint64
+	for _, op := range batch {
+		opGas := op.CallGasLimit.Uint64() +
+			op.VerificationGasLimit.Uint64()*3 +
+			op.PreVerificationGas.Uint64()
+		totalGas += opGas
+	}
+	// Add overhead for EntryPoint processing (validation loop, compensate, etc.)
+	totalGas += uint64(len(batch))*50000 + 100000
+
 	auth, err := bind.NewKeyedTransactorWithChainID(eoa.PrivateKey, chainID)
 	if err != nil {
 		return 0, nil, err
 	}
+	auth.GasLimit = totalGas
 	auth.NoSend = true
 
 	tx, err := ep.HandleOps(auth, toAbiType(batch), beneficiary)
 	if err != nil {
-		return 0, nil, err
+		revert, rErr := reverts.NewFailedOp(err)
+		if rErr != nil {
+			return 0, nil, err
+		}
+		return 0, revert, nil
 	}
 
 	est, err := eth.EstimateGas(context.Background(), ethereum.CallMsg{
 		From:       eoa.Address,
 		To:         tx.To(),
-		Gas:        tx.Gas(),
+		Gas:        0,
 		GasPrice:   tx.GasPrice(),
 		GasFeeCap:  tx.GasFeeCap(),
 		GasTipCap:  tx.GasTipCap(),
@@ -64,9 +83,12 @@ func EstimateHandleOpsGas(
 		AccessList: tx.AccessList(),
 	})
 	if err != nil {
-		revert, err := reverts.NewFailedOp(err)
-		if err != nil {
-			return 0, nil, err
+		// If eth_estimateGas fails (e.g. INVALID_RETURN_DATA_BUFFER_ACCESS on some chains),
+		// fall back to the calculated gas from UserOp parameters.
+		revert, rErr := reverts.NewFailedOp(err)
+		if rErr != nil {
+			// Not a FailedOp revert — use calculated gas as fallback.
+			return totalGas, nil, nil
 		}
 		return 0, revert, nil
 	}

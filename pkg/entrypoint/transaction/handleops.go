@@ -61,6 +61,11 @@ func EstimateHandleOpsGas(
 	}
 	auth.GasLimit = totalGas
 	auth.NoSend = true
+	// Force legacy tx to avoid calling eth_maxPriorityFeePerGas on chains that don't support EIP-1559.
+	auth.GasPrice, _ = eth.SuggestGasPrice(context.Background())
+	if auth.GasPrice == nil {
+		auth.GasPrice = big.NewInt(0)
+	}
 
 	tx, err := ep.HandleOps(auth, toAbiType(batch), beneficiary)
 	if err != nil {
@@ -125,6 +130,12 @@ func HandleOps(
 			return nil, nil, err
 		}
 		auth.GasTipCap = tip
+	} else {
+		// Force legacy tx to avoid calling eth_maxPriorityFeePerGas on chains that don't support EIP-1559.
+		auth.GasPrice, _ = eth.SuggestGasPrice(context.Background())
+		if auth.GasPrice == nil {
+			auth.GasPrice = big.NewInt(0)
+		}
 	}
 
 	txn, err = ep.HandleOps(auth, toAbiType(batch), beneficiary)

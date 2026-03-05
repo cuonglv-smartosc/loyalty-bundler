@@ -2,7 +2,7 @@ name: Build docker image
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, pruvT]
 
   workflow_dispatch:
     inputs:
